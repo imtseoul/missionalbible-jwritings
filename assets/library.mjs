@@ -5,9 +5,28 @@ const hit=(text,q)=>{if(!/^[a-z]/.test(q))return text.includes(q);for(let i=text
 const norm=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().normalize('NFC').replace(/[\s.,:·'’‘“”()\-]/g,'');
 const live=s=>{const n=$('#live');if(n)n.textContent=s;};
 // A citation is a work name (abbreviation, title, author and title, alias) followed by a reference, optionally a range of the same unit: Ann. 12.54-55.
-const citeOf=q=>{const m=q.trim().match(/^(.*?[^\d\s.])[\s.]*(\d+(?:\.\d+)*)(?:\s*-\s*(\d+(?:\.\d+)*))?$/);if(!m)return null;const start=m[2].split('.').map(Number),tail=m[3]?m[3].split('.').map(Number):null;if(tail&&tail.length>start.length)return null;return {name:norm(m[1]),start,end:tail?[...start.slice(0,start.length-tail.length),...tail]:start};};
+const citeOf = query => {
+  // Manuscript sigla such as 4Q175 end in digits, separated from their reference by a space.
+  const match = query.trim().match(/^(.+?)\s+(\d+(?:\.\d+)*)(?:\s*-\s*(\d+(?:\.\d+)*))?$/)
+    || query.trim().match(/^(.*?[^\d\s.])[\s.]*(\d+(?:\.\d+)*)(?:\s*-\s*(\d+(?:\.\d+)*))?$/);
+  if (!match) return null;
+  const start = match[2].split('.').map(Number);
+  const tail = match[3] ? match[3].split('.').map(Number) : null;
+  if (tail && tail.length > start.length) return null;
+  return {name: norm(match[1]), start, end: tail ? [...start.slice(0, start.length - tail.length), ...tail] : start};
+};
 const cmpRef=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]-b[i];return 0;};
-const refIn=(ref,c)=>{const parts=ref.split('.');if(parts.length<c.start.length)return false;const head=parts.slice(0,c.start.length).map(Number);if(head.some(Number.isNaN))return false;return cmpRef(head,c.start)>=0&&cmpRef(head,c.end)<=0;};
+const refIn = (reference, citation) => {
+  const match = reference.match(/^(\d+(?:\.\d+)*)([a-z])?(?:-(\d+(?:\.\d+)*))?$/i);
+  if (!match) return false;
+  const start = match[1].split('.').map(Number);
+  if (start.length < citation.start.length || match[2] && start.length === citation.start.length) return false;
+  const tail = match[3] ? match[3].split('.').map(Number) : null;
+  if (tail && tail.length > start.length) return false;
+  const end = tail ? [...start.slice(0, start.length - tail.length), ...tail] : start;
+  return cmpRef(start.slice(0, citation.start.length), citation.end) <= 0
+    && cmpRef(end.slice(0, citation.start.length), citation.start) >= 0;
+};
 const menu=$('.menu-toggle'),nav=$('#site-nav');
 if(menu){menu.hidden=false;menu.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open));menu.setAttribute('aria-label',open?'메뉴 닫기':'메뉴 열기');});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav.classList.contains('open'))menu.click();});}
 
