@@ -90,7 +90,8 @@ if(catalog){
   panel.innerHTML='<h2>대목</h2><ol></ol><button type="button" class="more-passages" hidden>대목 더 보기</button>';
   $('.catalog-results .result-count').before(panel);
   const workFiles=new Map(),esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const loadWork=id=>{if(!workFiles.has(id))workFiles.set(id,fetch(new URL('../data/search/'+id+'.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('search file');return r.json();}).then(d=>({...d,norm:d.rows.map(r=>norm(r[2]))})));return workFiles.get(id);};
+  const priorWorkIds=new Set(["11q13", "1qha", "1qm", "1qphab", "1qs", "1qsa", "1qsb", "4q175", "abrah", "aet", "agr", "ann", "ant", "apion", "apology", "appian-bc", "arist", "bar", "bel-th", "benefits", "cd", "cher", "claud", "conf", "congr", "contempl", "decal", "det", "deus", "diss", "ebr", "ench", "enoch1", "enoch1-witnesses", "epjer", "esdras1", "flacc", "fug", "gig", "her", "hist", "jdt", "joseph", "jubilees", "leg", "legat", "macc1", "macc2", "macc3", "macc4", "migr", "moses", "mut", "nat-hist", "nero", "off", "opif", "peregr", "plant", "pliny", "post", "praem", "praz", "prman", "prob", "ps151", "pssol", "sacr", "seneca", "sib", "sir", "sobr", "somn", "song3", "spec", "sus-th", "t12p", "tob-s", "virt", "vita", "war", "wisdom"]);
+  const loadWork=id=>{if(!workFiles.has(id))workFiles.set(id,fetch(new URL((priorWorkIds.has(id)?'../../public-0.51/data/search/':'../data/search/')+id+'.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('search file');return r.json();}).then(d=>({...d,norm:d.rows.map(r=>norm(r[2]))})));return workFiles.get(id);};
   const snippet=(text,raw)=>{const i=text.toLowerCase().indexOf(raw.toLowerCase());if(i<0)return esc(text.length>90?text.slice(0,90)+'…':text);const a=Math.max(0,i-36),b=Math.min(text.length,i+raw.length+54);return (a?'…':'')+esc(text.slice(a,i))+'<mark>'+esc(text.slice(i,i+raw.length))+'</mark>'+esc(text.slice(i+raw.length,b))+(b<text.length?'…':'');};
   let passageQuery=null,passageCite=null,passageWorks=[],cursor={work:0,row:0},shown=0,searching=false;
   const listMore=async(limit=20)=>{
@@ -239,7 +240,7 @@ if($('.reader')){
   const root=new URL('../',import.meta.url);
   for(const button of document.querySelectorAll('.cite-button')){button.hidden=false;button.addEventListener('click',async()=>{
     const passage=button.closest('.passage'),id=await releaseId(),path=location.pathname.slice(root.pathname.length);
-    const url=root.origin+root.pathname+(id?'releases/'+id+'/':'')+path+'#'+passage.id;
+    const url=root.origin+root.pathname+path+'#'+passage.id;
     const text=($('.work-author')?.textContent.trim()||'')+', 『'+$('.work-heading h1').textContent.trim()+'』 '+button.dataset.cite+'. 신약 연구 문헌도서관 한국어 번역'+(id?'('+id+')':'')+'. '+url;
     try{await navigator.clipboard.writeText(text);live('인용을 복사했습니다: '+button.dataset.cite);button.textContent='복사됨';setTimeout(()=>button.textContent='인용',1600);}
     catch{let box=passage.querySelector('.cite-fallback');if(!box){box=document.createElement('p');box.className='cite-fallback';passage.querySelector('.passage-body').append(box);}box.textContent=text;getSelection().selectAllChildren(box);live('인용문을 선택했습니다. 복사하세요.');}
