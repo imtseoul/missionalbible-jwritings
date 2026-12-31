@@ -1,4 +1,7 @@
 document.documentElement.classList.add('js');
+// Fixed editions supply paths relative to the edition root. Live pages use local files.
+const editionPaths = {};
+const editionFile = path => new URL('../'+(editionPaths[path] || path),import.meta.url);
 const $=(s,r=document)=>r.querySelector(s);
 // A query that starts with a Latin letter (an abbreviation such as Ant.) must not begin inside a longer Latin word (Plant.).
 const hit=(text,q)=>{if(!/^[a-z]/.test(q))return text.includes(q);for(let i=text.indexOf(q);i>=0;i=text.indexOf(q,i+1))if(i===0||!/[a-z]/.test(text[i-1]))return true;return false;};
@@ -54,10 +57,20 @@ if(catalog){
   let bodyIndex=null,bodyRequest=null,bodyFailed=false;
   const loadBodyIndex=()=>{
     if(bodyRequest)return;
-    bodyRequest=fetch(new URL('../data/search.json',import.meta.url)).then(response=>{
+    bodyRequest=fetch(editionFile('data/search.json')).then(response=>{
       if(!response.ok)throw Error('Search index request failed');
       return response.json();
-    }).then(data=>{
+    }).then(async data=>{
+      if(data.schema_version==='ancient-library-search-delta-1'){
+        if(!/^public-[0-9]+(?:[.][0-9]+)+$/.test(data.base_release))throw Error('Invalid search base');
+        const response=await fetch(editionFile('../'+data.base_release+'/data/search.json'));
+        if(!response.ok)throw Error('Search base request failed');
+        const full=await response.json();
+        if(full.schema_version!=='ancient-library-search-1')throw Error('Unexpected search base');
+        full.works={...full.works,...data.works};
+        for(const key of data.removed)delete full.works[key];
+        data=full;
+      }
       if(data.schema_version!=='ancient-library-search-1'||!rows.every(row=>typeof data.works?.[row.dataset.work]==='string'))throw Error('Search index format differs');
       bodyIndex=new Map(Object.entries(data.works));bodyFailed=false;refresh(false);
     }).catch(()=>{bodyRequest=null;bodyFailed=true;refresh(false);});
@@ -90,7 +103,7 @@ if(catalog){
   panel.innerHTML='<h2>대목</h2><ol></ol><button type="button" class="more-passages" hidden>대목 더 보기</button>';
   $('.catalog-results .result-count').before(panel);
   const workFiles=new Map(),esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const loadWork=id=>{if(!workFiles.has(id))workFiles.set(id,fetch(new URL('../data/search/'+id+'.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('search file');return r.json();}).then(d=>({...d,norm:d.rows.map(r=>norm(r[2]))})));return workFiles.get(id);};
+  const loadWork=id=>{if(!workFiles.has(id))workFiles.set(id,fetch(editionFile('data/search/'+id+'.json')).then(r=>{if(!r.ok)throw Error('search file');return r.json();}).then(d=>({...d,norm:d.rows.map(r=>norm(r[2]))})));return workFiles.get(id);};
   const snippet=(text,raw)=>{const i=text.toLowerCase().indexOf(raw.toLowerCase());if(i<0)return esc(text.length>90?text.slice(0,90)+'…':text);const a=Math.max(0,i-36),b=Math.min(text.length,i+raw.length+54);return (a?'…':'')+esc(text.slice(a,i))+'<mark>'+esc(text.slice(i,i+raw.length))+'</mark>'+esc(text.slice(i+raw.length,b))+(b<text.length?'…':'');};
   let passageQuery=null,passageCite=null,passageWorks=[],cursor={work:0,row:0},shown=0,searching=false;
   const listMore=async(limit=20)=>{
@@ -102,7 +115,7 @@ if(catalog){
         const [ref,label,korean,page]=data.rows[cursor.row];
         if(c?!refIn(ref,c):!hit(data.norm[cursor.row],n))continue;
         // Citation results open the passage itself; word results also carry the term for highlighting.
-        const href=new URL('../'+data.pages[page],import.meta.url);if(!c)href.search='q='+encodeURIComponent(q);href.hash='p-'+ref.replaceAll('.','-');
+        const href=editionFile(data.pages[page]);if(!c)href.search='q='+encodeURIComponent(q);href.hash='p-'+ref.replaceAll('.','-');
         list.insertAdjacentHTML('beforeend','<li><a href="'+esc(href.pathname+href.search+href.hash)+'"><span class="passage-hit-ref">'+esc(data.title)+' '+esc(label)+'</span><span class="passage-hit-text">'+(c?esc(korean.length>90?korean.slice(0,90)+'…':korean):snippet(korean,q))+'</span></a></li>');shown++;
       }
       if(cursor.row>=data.rows.length){cursor.work++;cursor.row=0;}
@@ -239,7 +252,7 @@ if($('.reader')){
   const root=new URL('../',import.meta.url);
   for(const button of document.querySelectorAll('.cite-button')){button.hidden=false;button.addEventListener('click',async()=>{
     const passage=button.closest('.passage'),id=await releaseId(),path=location.pathname.slice(root.pathname.length);
-    const url=root.origin+root.pathname+(id?'releases/'+id+'/':'')+path+'#'+passage.id;
+    const url=root.origin+root.pathname+(id&&!root.pathname.endsWith('/releases/'+id+'/')?'releases/'+id+'/':'')+path+'#'+passage.id;
     const text=($('.work-author')?.textContent.trim()||'')+', 『'+$('.work-heading h1').textContent.trim()+'』 '+button.dataset.cite+'. 신약 연구 문헌도서관 한국어 번역'+(id?'('+id+')':'')+'. '+url;
     try{await navigator.clipboard.writeText(text);live('인용을 복사했습니다: '+button.dataset.cite);button.textContent='복사됨';setTimeout(()=>button.textContent='인용',1600);}
     catch{let box=passage.querySelector('.cite-fallback');if(!box){box=document.createElement('p');box.className='cite-fallback';passage.querySelector('.passage-body').append(box);}box.textContent=text;getSelection().selectAllChildren(box);live('인용문을 선택했습니다. 복사하세요.');}
